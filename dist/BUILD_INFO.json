@@ -1,0 +1,8 @@
+{
+  "upstream_repo": "msalty/FabricBOM",
+  "upstream_commit": "ca0b06fa0260d91c0f316d1949888605aad8f734",
+  "built_at": "2026-12-01T22:22:28.423Z",
+  "products": 35,
+  "bytes": 2503898,
+  "sha256": "f78a67ebaf321a0bbd29fba33e73a82ea704c8a6a38abf71901327e922d04343"
+}

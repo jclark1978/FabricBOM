@@ -1,0 +1,81 @@
+name: Build FabricBOM artifact
+
+# Daily: if msalty/FabricBOM has a new commit, rebuild dist/ and commit it.
+# The FortiAgent skill downloads dist/fabricbom-artifact.html, so the agent
+# never clones or builds anything itself.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'   # 09:17 UTC daily
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if upstream has not changed
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch upstream
+        id: up
+        run: |
+          git clone --depth 1 https://github.com/msalty/FabricBOM.git upstream
+          echo "sha=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to build
+        id: decide
+        run: |
+          built=$(jq -r .upstream_commit dist/BUILD_INFO.json 2>/dev/null || echo none)
+          if [ "$built" != "${{ steps.up.outputs.sha }}" ] || [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.force }}" = "true" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "Building: upstream ${{ steps.up.outputs.sha }} (last built: $built)"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream unchanged at $built"
+          fi
+
+      - name: Build and run release checks
+        if: steps.decide.outputs.build == 'true'
+        run: node scripts/build-artifact.js upstream dist/fabricbom-artifact.html --commit ${{ steps.up.outputs.sha }}
+
+      - name: Browser smoke test
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node scripts/smoke-test.js dist/fabricbom-artifact.html
+
+      # GitHub pauses scheduled workflows after 60 days with no commits. If
+      # upstream goes quiet that long, record a check so the schedule keeps running.
+      - name: Keep the schedule alive
+        if: steps.decide.outputs.build != 'true'
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -gt 4320000 ]; then date -u +%FT%TZ > dist/last-check.txt; fi
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898319+github-actions[bot]@users.noreply.github.com"
+          git add dist
+          if git diff --cached --quiet; then echo "Nothing to commit"; exit 0; fi
+          git commit -m "Build from msalty/FabricBOM@${{ steps.up.outputs.sha }}"
+          git push
