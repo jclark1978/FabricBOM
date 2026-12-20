@@ -107,7 +107,7 @@ for (const f of unique) {
   // the parent's objects are this window's (the shell's `let cart` is a
   // global binding, not a window property, so name it directly)
   for (let i = 0; i < js.length; i++) js[i] = js[i]
-    .replace(/window\.parent\s*&&\s*window\.parent\s*!==\s*window/g, 'true')
+    .replace(/(?:window\.parent\s*&&\s*)?window\.parent\s*!==\s*window\b/g, 'true')
     .replace(/window\.self\s*!==\s*window\.top/g, 'true')
     .replace(/window\.parent\.cart\b/g, 'cart')
     .replace(/window\.parent\.postMessage/g, 'window.postMessage');
